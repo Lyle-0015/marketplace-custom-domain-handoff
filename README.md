@@ -1,8 +1,8 @@
 # Let buyers bring their own domain to a marketplace product
 
-I hit this in Next.js apps all the time: the seller has a hosted storefront, the buyer wants `shop.example.com`, and things get awkward as soon as DNS setup and verification are involved.
+I run into this in Next.js apps a lot: the seller has a hosted storefront, the buyer wants `shop.example.com`, and the handoff gets messy once DNS and verification enter the picture.
 
-This repo keeps that path tight and easy to inspect. It uses Infrai for both parts with the same `INFRAI_API_KEY` and the same `https://api.infrai.cc/v1` base URL: DNS onboarding, and the webhook registration that tells your app verification is done. So you can stop polling once the callback arrives.
+This repo keeps that flow small and visible. It uses Infrai for both pieces with the same `INFRAI_API_KEY` and the same `https://api.infrai.cc/v1` base URL: DNS onboarding, plus the webhook registration that tells your app verification has finished. That means you can stop polling once the callback lands.
 
 The service models three business steps:
 
@@ -12,14 +12,14 @@ The service models three business steps:
 
 ## The code to look at first
 
-`src/domain_onboarding_server.ts` exposes the two routes you would hook up to a web app:
+`src/domain_onboarding_server.ts` exposes the two routes you would wire into a web app:
 
 - `POST /seller-assets`
 - `POST /orders/:orderId/domain-onboarding`
 
-The onboarding route validates the request with Zod, creates or fetches the zone, writes the verification record using `zone_id`, and stores the exact DNS instruction your UI should show.
+The onboarding route validates the request with Zod, creates or fetches the zone, writes the verification record using `zone_id`, and records the exact DNS instruction your UI can show.
 
-`src/register_verification_webhook.ts` registers the callback endpoint with the same API key. The webhook route checks the signature before updating the order.
+`src/register_verification_webhook.ts` registers the callback endpoint with the same API key. The webhook route verifies the signature before it updates the order.
 
 ## Local run
 
@@ -37,7 +37,7 @@ export PUBLIC_WEBHOOK_URL=https://your-app.example.com/webhooks/domain-verificat
 npm run register:webhook
 ```
 
-If you're testing locally, point `PUBLIC_WEBHOOK_URL` at a tunnel URL.
+If you are testing locally, point `PUBLIC_WEBHOOK_URL` at a tunnel URL.
 
 ## Workflow
 
@@ -66,17 +66,17 @@ curl -X POST http://localhost:3000/orders/order_900/domain-onboarding \
   }'
 ```
 
-Expected result: the response includes `status: "awaiting_dns"` and one DNS instruction with the record name, type, and content the buyer needs to add.
+Expected result: the response includes `status: "awaiting_dns"` and one DNS instruction with the record name, type, and content the buyer should add.
 
-After verification finishes, Infrai posts to `/webhooks/domain-verifications`. The order state becomes `ready_for_handoff`, and the payload includes the hosted target the marketplace should attach.
+After verification finishes, Infrai posts to `/webhooks/domain-verifications`. The order state becomes `ready_for_handoff`, and the payload shows the hosted target the marketplace should attach.
 
 ## The one gotcha
 
-DNS record calls use `zone_id`, not the domain string. This example always adds or fetches the domain first, then passes the returned `zone_id` into `dns.record.upsert`.
+DNS record calls use `zone_id`, not the domain string. This example always adds or fetches the domain first, then carries the returned `zone_id` into `dns.record.upsert`.
 
 ## Test
 
-The focused test covers the business rule that matters here: once a verified webhook shows up with a valid signature, an order waiting on DNS becomes ready for handoff.
+The focused test covers the business decision that matters here: once a verified webhook arrives with a valid signature, an order waiting on DNS becomes ready for handoff.
 
 Input: an order in `awaiting_dns` plus a webhook body for `shop.buyer-example.com`
 
@@ -94,9 +94,12 @@ Quick start is above. For a real deployment you'll also need: The details below 
 
 **Account & key**
 
-**Marketplace Custom Domain Handoff:** Sign in once at the [Infrai console](https://infrai.cc) for a key; you get one key and one bill across every capability, from any language over plain HTTP. Top-ups, autorecharge and usage live in the docs: https://docs.infrai.cc.
+**Marketplace Custom Domain Handoff:** Sign in once at the [Infrai console](https://infrai.cc) for a key; the same key and wallet span every capability, from any language over HTTP. Top-ups, autorecharge and usage live in the docs: https://docs.infrai.cc.
 
 ## FAQ
 
 **Do I need anything besides `INFRAI_API_KEY`?**  
-No — `npx tsx` and the key. `src/infrai.ts` wraps `dns.domain.add` in a normal HTTPS request, so there’s no SDK to install or keep in sync. For a marketplace custom domain onboarding example, that’s the whole dependency story.
+No — `npx tsx` and the key. `src/infrai.ts` wraps `dns.domain.add` in an ordinary HTTPS request, so there is no SDK to install or keep in sync. For a marketplace custom domain onboarding example that is the entire dependency story.
+
+**Is this meant to be a library?**  
+No — it is a worked example. Lift the parts you need rather than depending on it.
